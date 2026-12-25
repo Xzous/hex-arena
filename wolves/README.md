@@ -1,16 +1,20 @@
 # Wolves at camp
 
-A werewolf party game for one phone. No narrator, no cards, no signal needed.
+A 3D werewolf party game. Everyone plays on their own phone around the same campfire.
 
-- **Group game, 3 to 16 players** (best with 5 or more): secret roles, pass-the-phone nights, talk timer, pointing or secret votes.
-- **Duel for two**: each player hides a wolf among 25 campers and hunts the other.
+**Play:** https://xzous.github.io/hex-arena/wolves/
 
-Roles: Werewolf, Shadow wolf, Villager, Seer, Healer, Witch, Hunter, Elder, Jester.
+One person taps **Start a camp**. Friends scan the QR code or type the five-letter code. 4 to 16 seats, and bots can fill the empty ones. The phones need a little signal to talk to each other. With no signal, `one-phone.html` is a pass-the-phone version that works offline once it has been opened.
 
-## Play
+## How it is built
 
-Open https://xzous.github.io/hex-arena/wolves/ on your phone.
+- `scene.js`: the 3D camp, characters, camera and short films (three.js)
+- `rules.js`: the game itself, run only by the host's phone, which sends each player just what they may know
+- `net.js`: links the phones through free public MQTT relays; messages are encrypted with a key made from the room code
+- `main.js`, `sound.js`, `style.css`: interface and sound
 
-To keep it for camping, open it once with signal and add it to your Home Screen, then open it once from there. After that it works offline.
+## Credits
 
-The whole game is in `index.html`. If you change it, bump the cache name in `sw.js` so phones fetch the new version.
+- Characters and props: [KayKit](https://kaylousberg.com) Adventurers and Halloween Bits by Kay Lousberg, CC0. Textures resized.
+- Wolf: Fox from the Khronos glTF Sample Assets. Model by PixelMannen (CC0), rigging and animation by tomkranis ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Recolored to look like a wolf.
+- [three.js](https://threejs.org), MIT (`three.LICENSE.txt`). QR codes by qrcode-generator, Kazuhiko Arase, MIT.
