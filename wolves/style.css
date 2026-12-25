@@ -36,7 +36,8 @@ button:active{transform:scale(.97)}button:disabled{opacity:.4}button:focus-visib
 input[type=text]{width:100%;background:var(--mid);border:0;border-radius:14px;min-height:54px;padding:0 16px;font-size:20px;font-weight:800;-webkit-user-select:text;user-select:text}input::placeholder{color:var(--dim);font-weight:500}
 input.code{text-transform:uppercase;text-align:center;letter-spacing:.3em;font-size:30px}
 .sw{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}.sw button{min-height:40px;padding:0;border-radius:50%;aspect-ratio:1;max-height:44px;justify-self:center;width:100%;max-width:44px;border:3px solid #0000}.sw button.on{border-color:var(--ink);background:var(--k)!important}
-.code{font:700 50px/1 "Grenze Gotisch",serif;letter-spacing:.06em}
+.code{font:800 40px/1.1 "Alegreya Sans",sans-serif;letter-spacing:.08em}input.code{font-size:30px;letter-spacing:.3em}
+.net{font-weight:800;font-size:15px}.net::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff6a3a;margin-inline-end:7px}.net.ok::before{background:#8fd46a}
 .qr{width:112px;height:112px;background:#fff;border-radius:12px;padding:8px;flex:none}.qr svg{width:100%;height:100%;display:block}
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100%;max-width:560px;height:100%;max-height:100%;margin:auto;overflow-y:auto}dialog::backdrop{background:#000b}
 dialog>div{padding:max(14px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom));display:grid;gap:14px}
