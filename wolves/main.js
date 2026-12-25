@@ -12,7 +12,7 @@ const HUES = ['#c4452f', '#d9902f', '#8fb03a', '#3fa05a', '#35a0a0', '#4a6fd0', 
 const LOOKS = ['Wanderer', 'Mage', 'Knight', 'Barbarian', 'Scout'];
 const ICON = { menu: '<path d="M4 6h16M4 12h16M4 18h16"/>' }, svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">${ICON[k]}</svg>`;
 
-let X, scr = 'title', v = null, prev = null, sel = null, life = false, net = null, g = null, hosting = false, room = '', lastView = 0, story = '', storyT = [], saidKeys = new Set(), lastTick = 0, leftAt = 0, dreadful = '', relays = 0, resend = [];
+let flat = false, X, scr = 'title', v = null, prev = null, sel = null, life = false, net = null, g = null, hosting = false, room = '', lastView = 0, story = '', storyT = [], saidKeys = new Set(), lastTick = 0, leftAt = 0, dreadful = '', relays = 0, resend = [];
 
 /* ---------- small helpers ---------- */
 const btn = (a, t, c = '', val = '', x = '') => `<button class="${c}" data-a="${a}" data-v="${E(val)}" ${x}>${t}</button>`;
@@ -63,7 +63,7 @@ function panel() {
     else if (v.role === 'witch') { h = 'Use a potion?'; s = v.poison ? 'Tap someone to poison them, or leave everyone be.' : 'Your poison is gone.'; if (!v.poison) c = ''; const l = v.life ? btn('life', life ? 'Life potion: on' : 'Save tonight\u2019s victim', life ? 'on' : '', '', v.calm ? 'disabled' : '') : '<p class="dim">Your life potion is gone.</p>'; return `<h2>${h}</h2><p class="dim">${s}</p>${c}${l}${btn('act', name && v.poison ? 'Poison ' + name : life ? 'Use the life potion' : 'Do nothing', 'go')}${lost}`; }
     else { h = 'Who smells like wolf?'; s = 'If several of you agree, the camp hears the name at dawn.'; b = name ? 'Suspect ' + name : ''; }
     return `<h2>${h}</h2><p class="dim">${s}</p>${c}${btn('act', b || 'Tap someone', 'go', '', b ? '' : 'disabled')}${lost}`; }
-  if (v.phase === 'day') { const mineP = v.acc[v.id]; return `${lost}${dead ? ghost : `<p>${mineP ? `You\u2019re pointing at <b>${nm(mineP)}</b>. Tap them again to stop.` : '<b>Talk it out.</b> Tap a player to point at them.'}</p>`}<div class="chips">${G.LINES.map((l, i) => btn('say', l, '', i)).join('')}</div>${dead ? '' : btn('vready', v.done ? `Waiting for others (${v.ready} of ${v.need})` : `Ready to vote (${v.ready} of ${v.need})`, v.done ? 'on' : 'go')}${v.host ? btn('skip', 'Start the vote now', 'txt') : ''}`; }
+  if (v.phase === 'day') { const mineP = v.acc[v.id]; return `${lost}${dead ? ghost : `<p>${mineP ? `You\u2019re pointing at <b>${nm(mineP)}</b>. Tap them again to stop.` : '<b>Talk it out.</b> Tap a player to point at them.'}</p>`}${flat && !dead ? chips(T) : ''}<div class="chips">${G.LINES.map((l, i) => btn('say', l, '', i)).join('')}</div>${dead ? '' : btn('vready', v.done ? `Waiting for others (${v.ready} of ${v.need})` : `Ready to vote (${v.ready} of ${v.need})`, v.done ? 'on' : 'go')}${v.host ? btn('skip', 'Start the vote now', 'txt') : ''}`; }
   if (v.phase === 'vote') { if (dead) return ghost; if (v.done) return `<h2>Vote sealed</h2><p class="dim">${v.vote === '-' ? 'You skipped.' : 'You chose ' + nm(v.vote) + '.'} Waiting for the others.</p>${lost}`; return `<h2>Who should go?</h2>${chips(T, p => { const n = Object.values(v.acc || {}).filter(x => x === p.id).length; return n ? n + ' pointed' : ''; })}${btn('act', sel ? 'Vote for ' + nm(sel) : 'Tap someone', 'go', '', sel ? '' : 'disabled')}${btn('skipvote', 'Skip my vote', 'txt')}${lost}`; }
   if (v.phase === 'hunter') return v.ev.by === v.id ? `<h2>Take your last shot</h2><p class="dim">You were the Hunter. Bring someone with you.</p>${chips(T)}${btn('act', sel ? 'Shoot ' + nm(sel) : 'Tap someone', 'go', '', sel ? '' : 'disabled')}${btn('skipvote', 'Lower the bow', 'txt')}` : `<h2>${nm(v.ev.by)} was the Hunter</h2><p class="dim">And the Hunter has one arrow left.</p>`;
   if (v.phase === 'end') return `${btn('log', 'See what really happened')}${v.host ? btn('again', 'Play again', 'go') : '<p class="dim c">The host can start another round.</p>'}`;
@@ -100,7 +100,7 @@ function onView(n) {
   lastView = Date.now(); const fresh = !v; prev = v; v = n; if (v.gone) { v = null; return; } if (scr !== 'room' && scr !== 'me') scr = 'room'; if (scr === 'me' && !editing) scr = 'room'; if (v.left) leftAt = Date.now() + v.left;
   if (!hosting) store.set('room', { code: room, t: Date.now() }); if (scr === 'me') return;
   X.setMe(v.id); X.setPlayers(v.players); if (prev && v.phase === 'lobby' && v.players.length > prev.players.length) sfx('pop');
-  if (fresh || prev.ph !== v.ph) enter(); else { if (v.role === 'seer' && v.look && !prev.look) { sel = null; const q = X.people.get(v.look), w = v.seen[v.look]; X.view('focus', v.look, 4.6, .5, 1.1); X.stand(q); X.burst(q.pos, w ? '#ff4a2a' : '#8fd8ff', 80, 1, 4); if (w) { q.dress('wolf'); q.play('Unarmed_Idle'); } sfx(w ? 'howl' : 'ward'); } else if (v.phase === 'night' && v.done && !prev.done) { sel = null; X.view('home'); }
+  if (fresh || prev.ph !== v.ph) enter(); else { if (v.role === 'seer' && v.look && !prev.look) { sel = null; const q = X.people.get(v.look), w = v.seen[v.look]; X.view('focus', v.look, 4.6, .5, 1.1); if (q) { X.stand(q); X.burst(q.pos, w ? '#ff4a2a' : '#8fd8ff', 80, 1, 4); } if (w && q) { q.dress('wolf'); q.play('Unarmed_Idle'); } sfx(w ? 'howl' : 'ward'); } else if (v.phase === 'night' && v.done && !prev.done) { sel = null; X.view('home'); }
     if (v.phase === 'day') for (const [a, b] of Object.entries(v.acc)) if (prev.acc?.[a] !== b) { const p = X.people.get(a), q = X.people.get(b); if (p && q && !p.dead) { X.stand(p); p.face(q.pos); p.play('Interact', true, .2, 1.1); setTimeout(() => { if (v?.phase === 'day' && !p.dead) { p.pos.copy(p.seat); p.play('Sit_Chair_Idle'); p.face(q.pos); } }, 1500); } } }
   for (const s of v.says) if (!saidKeys.has(s.k)) { saidKeys.add(s.k); if (!fresh) { X.people.get(s.id)?.say(s.t); sfx(s.t.startsWith('Awo') ? 'howl' : 'pop'); } }
   if (sel && !targets().some(p => p.id === sel)) sel = null; paint(); marks();
@@ -170,7 +170,10 @@ setInterval(() => { const c = $('clk'); if (!c || !leftAt) return; const s = Mat
 
 /* ---------- start ---------- */
 try {
-  X = await createScene($('c'), $('tags'), p => $('bar').style.width = 4 + p * 96 + '%'); X.onTap(tapPlayer); S.setSound(me.sound); $('load').classList.add('gone');
+  const gl = (() => { try { const c = document.createElement('canvas'); return !!c.getContext('webgl2'); } catch { return false; } })();
+  // without 3D graphics the game still plays, using the buttons below the picture
+  flat = !gl; X = !gl ? new Proxy({ people: new Map() }, { get: (t, k) => k === 'then' ? undefined : t[k] ?? (() => { }) }) : await createScene($('c'), $('tags'), p => $('bar').style.width = 4 + p * 96 + '%'); X.onTap(tapPlayer); S.setSound(me.sound); $('load').classList.add('gone');
+  if (!gl) say('This phone can\u2019t show the 3D camp, but you can still play.');
   const c = cleanCode(location.hash.slice(1)), r = store.get('room', null); if (c.length === 5 && !(r && r.code === c)) { room = c; scr = 'me'; preview(); } paint();
   addEventListener('hashchange', () => { const h = cleanCode(location.hash.slice(1)); if (h.length === 5 && h !== room && !net) { room = h; hosting = false; scr = 'me'; preview(); paint(); } });
 } catch (e) { console.error(e); $('loadt').innerHTML = 'The 3D camp couldn\u2019t load on this phone. Check your signal and reload, or play the <a href="one-phone.html" style="color:inherit">one-phone version</a>.'; }

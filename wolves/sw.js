@@ -1,5 +1,5 @@
 // Keeps the game on the phone. Code is refreshed when there is signal; models and fonts come from the phone.
-const C = 'wolves-3d-1', F = ['./', 'index.html', 'one-phone.html', 'style.css', 'main.js', 'scene.js', 'net.js', 'rules.js', 'sound.js', 'qr.js', 'three.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'f/grenze.woff2', 'f/as500.woff2', 'f/as800.woff2', ...['rogue', 'mage', 'knight', 'barbarian', 'rogue_hooded', 'anims', 'wolf', 'props'].map(n => `m/${n}.glb`)];
+const C = 'wolves-3d-2', F = ['./', 'index.html', 'one-phone.html', 'style.css', 'main.js', 'scene.js', 'net.js', 'rules.js', 'sound.js', 'qr.js', 'three.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'f/grenze.woff2', 'f/as500.woff2', 'f/as800.woff2', ...['rogue', 'mage', 'knight', 'barbarian', 'rogue_hooded', 'anims', 'wolf', 'props'].map(n => `m/${n}.glb`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
   const old = (await caches.keys()).filter(k => k.startsWith('wolves-') && k !== C); await Promise.all(old.map(k => caches.delete(k))); await self.clients.claim();
