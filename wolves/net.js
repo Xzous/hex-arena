@@ -27,7 +27,7 @@ export async function joinRoom(code, mine, onMessage, onState) {
   const base = await crypto.subtle.importKey('raw', enc.encode('wolves-at-camp:' + code), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('campfire'), iterations: 60000 }, base, 384));
   const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const room = 'wac3/' + [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('') + '/', seen = new Set();
+  const room = 'wac4/' + [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('') + '/', seen = new Set();
   const got = async raw => { try { const m = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, key, raw.slice(12)))); if (seen.has(m.i)) return; seen.add(m.i); if (seen.size > 600) seen.delete(seen.values().next().value); onMessage(m.d); } catch { /* not ours */ } };
   const relays = RELAYS.map(u => new Relay(u, room + mine, got, () => onState(relays.filter(r => r.up).length)));
   const wake = () => { if (!document.hidden) relays.forEach(r => r.wake()); }; document.addEventListener('visibilitychange', wake); addEventListener('online', wake);
