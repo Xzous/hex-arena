@@ -155,7 +155,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
   const SIT = 'Sit_Chair_Idle';
   function setPlayers(list, now) {
     const ids = new Set(list.map(p => p.id)); for (const [id, p] of people) if (!ids.has(id)) { burst(p.pos, '#c9b8a8'); p.kill(); people.delete(id); }
-    ringR = Math.max(3.3, list.length * .36 + .75);
+    ringR = Math.max(2.75, list.length * .36 + .75);
     list.forEach((d, i) => { let p = people.get(d.id); const s = seat(i, Math.max(list.length, 3)), fresh = !p, moved = p && p.seat.distanceTo(s.p) > .05; if (fresh) { p = new Person(d); people.set(d.id, p); } else if (p.key !== d.ch + '/' + d.col) { p.build(d); burst(p.pos, '#ffd08a'); }
       p.el.children[1].textContent = d.n; p.seat = s.p; p.a = s.a; p.logG.position.copy(s.p).multiplyScalar(1.03); p.logG.rotation.y = -s.a + Math.PI / 2; p.stone.position.copy(s.p).multiplyScalar(1.36); p.stone.rotation.y = Math.atan2(-s.p.x, -s.p.z);
       if (fresh && now) { settle(p); p.g.rotation.y = p.yawT; X.stand(p); } else if (fresh) { p.pos.copy(s.p).multiplyScalar(2.4); p.g.rotation.y = p.yawT = Math.atan2(-s.p.x, -s.p.z); p.go = s.p.clone(); p.then = SIT; p.play('Walking_A'); }
@@ -179,7 +179,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
   const V = {
     title() { Object.assign(W, { yaw: Math.atan2(-MOON.x, -MOON.z) + .1, pitch: .06, dist: 10.5, spin: 0, sway: .14 }); W.t.set(0, 2.5, 0); },
     orbit(d = 1) { const r = Math.max(9.4, ringR * 2.65) * d; Object.assign(W, { pitch: .42, dist: r, spin: .07, sway: 0 }); W.t.set(0, .8, 0); },
-    home() { const p = people.get(meId); if (!p) return V.orbit(); Object.assign(W, { yaw: Math.atan2(p.seat.x, p.seat.z) + .16, pitch: .5, dist: ringR * 1.35 + 5.4, spin: 0, sway: .05 }); W.t.set(0, .9, 0); },
+    home() { const p = people.get(meId); if (!p) return V.orbit(); Object.assign(W, { yaw: Math.atan2(p.seat.x, p.seat.z) + .06, pitch: .56, dist: ringR * 1.35 + (people.size < 9 ? 7.4 : 6.2), spin: 0, sway: .05 }); W.t.set(0, .9, 0); },
     focus(id, d = 4.6, off = .55, up = 1.25) { const p = people.get(id); if (!p) return; Object.assign(W, { yaw: Math.atan2(-p.pos.x, -p.pos.z) + off, pitch: .13, dist: d, spin: 0, sway: .03 }); W.t.copy(p.pos).y = up; },
     moon() { Object.assign(W, { yaw: Math.atan2(-MOON.x, -MOON.z), pitch: -.12, dist: 12, spin: 0, sway: 0 }); W.t.set(0, 3.4, 0); }
   };
