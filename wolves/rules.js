@@ -42,7 +42,7 @@ export function remove(g, id) { // in the lobby the seat goes; in a round the pl
   if (g.ask) { delete g.ask.pick[id]; if (g.phase === 'ask') for (const k in g.ask.pick) if (g.ask.pick[k] === id) { delete g.ask.pick[k]; delete g.done[k]; } }
   delete g.acc[id]; for (const k in g.acc) if (g.acc[k] === id) delete g.acc[k];
   if (g.phase === 'night') { const a = g.act; delete a.bite[id]; for (const k in a.bite) if (a.bite[k] === id) { delete a.bite[k]; delete g.done[k]; } if (p.r === 'healer') a.prot = null; if (p.r === 'witch') { a.life = false; a.tox = null; } if (p.r === 'seer') a.look = null; if (a.tox === id) a.tox = null; }
-  if (g.phase === 'vote') { delete g.votes[id]; for (const k in g.votes) if (g.votes[k] === id) { delete g.votes[k]; delete g.done[k]; } }
+  if (g.phase === 'vote') { delete g.votes[id]; for (const k in g.votes) if (g.votes[k] === id) { delete g.votes[k]; delete g.done[k]; } if (g.final) { g.final = g.final.filter(i => i !== id); if (g.final.length < 2) g.final = null; } }
   if (['roles', 'ask', 'night', 'day', 'vote'].includes(g.phase)) { const w = winner(g); if (w) finish(g, w); }
 }
 
@@ -85,12 +85,17 @@ function after(g, next) { // a dead hunter shoots first, then check for a winner
 }
 function finish(g, w) { g.win = w; g.score ||= {}; for (const p of g.players) if (w === 'jester' ? p.r === 'jester' : w === 'wolves' ? isW(p.r) : w === 'camp' && !isW(p.r) && p.r !== 'jester') g.score[p.id] = (g.score[p.id] || 0) + 1; g.ev = { k: 'end', win: w, roles: Object.fromEntries(g.players.map(p => [p.id, p.r])) }; go(g, 'end'); }
 function shoot(g, id) { const h = P(g, g.ev.by), p = id && P(g, id); const ok = p && p.up; if (ok) { p.up = false; p.gone = shown(g, p); g.log.push(`${h.n}, the Hunter, shot ${p.n}.`); } g.ev = { k: 'shot', by: h.id, id: ok ? id : null, r: ok ? p.gone : null }; go(g, 'shot', ok ? 7 : 4); }
+function ballot(g, final = null) { g.votes = {}; g.final = final; go(g, 'vote', final ? 15 : 25); }
 function verdict(g) {
-  const miss = up(g).filter(p => !(p.id in g.votes)).map(p => p.id), v = g.votes, c = Object.values(v), t = top(c.filter(x => x !== '-')), skip = c.filter(x => x === '-').length, few = !g.night && t.m * 2 <= up(g).length, out = t.w.length === 1 && t.m > skip && !few ? t.w[0] : null, why = out ? '' : t.w.length === 1 && t.m > skip ? 'few' : !c.length ? 'none' : t.m > skip ? 'tie' : t.m === skip ? 'even' : 'skip', p = out && P(g, out);
+  const need = Math.floor(up(g).length / 2) + 1, miss = up(g).filter(p => !(p.id in g.votes)).map(p => p.id), v = g.votes, c = Object.values(v), t = top(c.filter(x => x !== '-')), skip = c.filter(x => x === '-').length, out = t.w.length === 1 && t.m >= need ? t.w[0] : null, why = out ? '' : t.w.length === 1 && t.m > skip ? 'few' : !c.length ? 'none' : t.m > skip ? 'tie' : t.m === skip ? 'even' : 'skip', p = out && P(g, out);
+  if (!out && !g.final && t.m > skip) { // nobody has more than half yet: one quick final vote between the top names
+    const n = {}; c.forEach(x => x !== '-' && (n[x] = (n[x] || 0) + 1)); const two = [...new Set(Object.values(n))].sort((a, b) => b - a), l = Object.keys(n).filter(k => n[k] >= (t.w.length > 1 ? two[0] : two[1] || two[0])); if (l.length > 1 && l.length < 4) return ballot(g, l);
+  }
   if (p) { p.up = false; p.gone = p.r === 'jester' ? 'jester' : shown(g, p); g.log.push(`Day ${g.night + 1}: the camp voted out ${p.n} (${ROLE[p.r][0]}).`); } else g.log.push(`Day ${g.night + 1}: ${why === 'tie' ? 'the vote was a tie, so' : 'the camp chose nobody, so'} nobody left.`);
   g.last = { day: g.night + 1, votes: { ...v }, miss, why, out: out || null }; g.ev = { k: 'verdict', votes: { ...v }, miss, why, out: out || null, r: p ? p.gone : null }; go(g, 'verdict', p ? 12 : 7); // the full list stays one tap away by day
 }
 
+const spare = (g, id) => !g.used?.[id] || g.phase === 'vote' && g.used[id] === g.night + 1, runs = (g, i) => !g.final || g.final.includes(i); // a ghost's one vote covers that day's final vote too
 /* one player's move; returns true if anything changed */
 export function act(g, id, m) {
   const p = P(g, id); if (!p) return false; p.seen = Date.now();
@@ -100,12 +105,12 @@ export function act(g, id, m) {
   const nose = i => { const x = g.nose[id] ||= [0, 0]; x[1]++; if (isW(P(g, i).r)) x[0]++; };
   if (!p.up && !p.left && m.a === 'pick' && !g.done[id]) { // the dead guess at night, and hold one vote for the rest of the game
     if (g.phase === 'night' && live(m.v)) { nose(m.v); g.log.push(`Night ${g.night}: the ghost of ${p.n} suspected ${P(g, m.v).n}${isW(P(g, m.v).r) ? ', and was right' : ''}.`); g.done[id] = 1; return true; }
-    if (g.phase === 'vote' && !g.used[id] && (m.v === '-' || live(m.v))) { if (m.v !== '-') { g.votes[id] = m.v; g.used[id] = 1; } g.done[id] = 1; return true; }
+    if (g.phase === 'vote' && spare(g, id) && (m.v === '-' || live(m.v) && runs(g, m.v))) { if (m.v !== '-') { g.votes[id] = m.v; g.used[id] = g.night + 1; } g.done[id] = 1; return true; }
   }
   if (!p.up) return false;
   if (g.phase === 'ask') { if (m.a !== 'pick' || g.done[id] || !live(m.v) || m.v === id) return false; g.ask.pick[id] = m.v; g.done[id] = 1; return true; }
   if (g.phase === 'day') { if (m.a === 'point') { if (m.v && live(m.v) && m.v !== id) g.acc[id] = m.v; else delete g.acc[id]; return true; } if (m.a === 'ready') { if (m.v) g.done[id] = 1; else delete g.done[id]; return true; } }
-  if (g.phase === 'vote' && m.a === 'pick' && !g.done[id] && (m.v === '-' || live(m.v) && m.v !== id)) { g.votes[id] = m.v; g.done[id] = 1; return true; }
+  if (g.phase === 'vote' && m.a === 'pick' && !g.done[id] && (m.v === '-' || live(m.v) && m.v !== id && runs(g, m.v))) { g.votes[id] = m.v; g.done[id] = 1; return true; }
   if (g.phase !== 'night' || g.done[id]) return false; const a = g.act;
   if (isW(p.r)) { if (!live(m.v) || isW(P(g, m.v).r)) return false; a.bite[id] = m.v; if (m.a === 'pick') { g.done[id] = 1; a.at = Date.now(); } return true; }
   if (m.a !== 'pick') return false;
@@ -117,24 +122,24 @@ export function act(g, id, m) {
   g.done[id] = 1; a.at = Date.now(); return true;
 }
 
-const ghosts = g => g.players.filter(p => !p.up && !p.left && !g.used[p.id]);
+const ghosts = g => g.players.filter(p => !p.up && !p.left && spare(g, p.id));
 function bots(g) { // bots play fair: they only use what their role knows
   let hit = false; const t = Date.now();
   for (const p of g.players) { if (!p.bot) continue; const need = g.phase === 'hunter' ? g.ev.by === p.id : p.up || g.phase === 'vote' && ghosts(g).includes(p); if (!need) continue; g.botAt[p.id] ??= t + 1500 + R(g.phase === 'night' ? 6500 : 4500); if (t < g.botAt[p.id]) continue;
     const o = up(g).filter(q => q.id !== p.id), foe = isW(p.r) ? o.filter(q => !isW(q.r)) : p.r === 'seer' ? o.filter(q => isW(g.seen[q.id])) : [], fresh = p.r === 'seer' ? o.filter(q => !(q.id in g.seen) && q.id !== g.sure) : o, clear = q => p.r === 'seer' && (q.id === g.sure || q.id in g.seen && !isW(g.seen[q.id])), heat = Object.values(g.acc).filter(i => i !== p.id && P(g, i).up && !clear(P(g, i)) && !(isW(p.r) && isW(P(g, i).r)));
-    const guess = () => p.r === 'seer' && foe.length ? any(foe).id : heat.length && Math.random() < .65 ? any(heat) : (any(isW(p.r) && foe.length ? foe : o.filter(q => !clear(q))) || any(o))?.id;
+    const guess = () => p.r === 'seer' && foe.length ? any(foe).id : heat.length && Math.random() < .65 ? any(heat) : (any(isW(p.r) && foe.length ? foe : o.filter(q => !clear(q))) || any(o))?.id, pickVote = () => { const x = guess(); return !g.final || g.final.includes(x) ? x : any(g.final.filter(i => i !== p.id && !clear(P(g, i)) && !(isW(p.r) && isW(P(g, i).r)))) || '-'; };
     if (g.phase === 'roles') { if (!g.done[p.id]) hit = act(g, p.id, { a: 'ready', ph: g.ph }) || hit; }
     else if (g.phase === 'ask') { if (!g.done[p.id]) hit = act(g, p.id, { a: 'pick', ph: g.ph, v: any(o).id }) || hit; }
-    else if (g.phase === 'vote' && !p.up) { if (!g.done[p.id]) hit = act(g, p.id, { a: 'pick', ph: g.ph, v: Math.random() < .4 ? guess() : '-' }) || hit; }
+    else if (g.phase === 'vote' && !p.up) { if (!g.done[p.id]) hit = act(g, p.id, { a: 'pick', ph: g.ph, v: Math.random() < .4 ? pickVote() : '-' }) || hit; }
     else if (g.phase === 'night' && !g.done[p.id]) { const v = p.r === 'healer' ? any(up(g).filter(q => q.id !== g.heal)) : p.r === 'witch' ? (g.poison && Math.random() < .2 ? any(o) : null) : isW(p.r) ? (foe.find(q => Object.values(g.act.bite).includes(q.id)) || any(foe)) : any(fresh.length ? fresh : o); hit = act(g, p.id, { a: 'pick', ph: g.ph, v: v && v.id, life: Math.random() < .35 }) || hit; }
     else if (g.phase === 'day') { g.botAt[p.id] = t + 5000 + R(12000); hit = act(g, p.id, { a: 'point', ph: g.ph, v: guess() }) || hit; }
-    else if (g.phase === 'vote' && !g.done[p.id]) hit = act(g, p.id, { a: 'pick', ph: g.ph, v: guess() || '-' }) || hit;
+    else if (g.phase === 'vote' && !g.done[p.id]) hit = act(g, p.id, { a: 'pick', ph: g.ph, v: pickVote() || '-' }) || hit;
     else if (g.phase === 'hunter') { shoot(g, any(o)?.id); return true; } }
   return hit;
 }
 /* called twice a second; moves the game on when everyone is done or time is up */
 export function tick(g) {
-  if (g.phase === 'lobby' || g.phase === 'end') return false; const t = Date.now(), gap = g.tickAt ? t - g.tickAt : 0; g.tickAt = t; if (gap > 4000) { g.start += gap; if (g.end) g.end += gap; } // the host's phone slept: nobody loses their time
+  if (g.phase === 'lobby' || g.phase === 'end') return false; const t = Date.now(), gap = g.tickAt ? t - g.tickAt : 0; g.tickAt = t; if (gap > 4000) { g.players.forEach(p => p.seen += gap); g.start += gap; if (g.end) g.end += gap; } // the host's phone slept: nobody loses their time
   let ch = bots(g); const late = g.end && t >= g.end, all = l => l.every(p => g.done[p.id] || !here(g, p)), old = t - g.start; const ph = g.ph;
   if (g.phase === 'roles' && (late || all(g.players) && old > 3000)) question(g);
   else if (g.phase === 'ask' && (late || all(up(g)) && old > 2500)) sunrise(g);
@@ -142,13 +147,13 @@ export function tick(g) {
   else if (g.phase === 'dawn' && late) after(g, 'day');
   else if (g.phase === 'hunter' && late) shoot(g, null);
   else if (g.phase === 'shot' && late) after(g, g.next);
-  else if (g.phase === 'day') { const h = up(g).filter(p => !p.bot && here(g, p)), y = h.filter(p => g.done[p.id]).length; if (late || !h.length && old > 25000 || h.length && y * 2 > h.length) { g.votes = {}; go(g, 'vote', 25); } }
+  else if (g.phase === 'day') { const h = up(g).filter(p => !p.bot && here(g, p)), y = h.filter(p => g.done[p.id]).length; if (late || !h.length && old > 25000 || h.length && y * 2 > h.length) ballot(g); }
   else if (g.phase === 'vote' && (late || all([...up(g), ...ghosts(g)]))) verdict(g);
   else if (g.phase === 'verdict' && late) { if (g.ev.out && P(g, g.ev.out).r === 'jester') finish(g, 'jester'); else after(g, 'night'); }
   return ch || ph !== g.ph;
 }
-export function skip(g) { if (g.phase === 'day') { g.votes = {}; go(g, 'vote', 25); } else if (['roles', 'ask', 'night', 'vote'].includes(g.phase)) g.end = Date.now(); }
-export function lobby(g) { g.players.forEach(p => { p.up = true; delete p.r; delete p.gone; delete p.left; }); g.ev = null; g.last = null; g.night = 0; go(g, 'lobby'); tune(g); }
+export function skip(g) { if (g.phase === 'day') ballot(g); else if (['roles', 'ask', 'night', 'vote'].includes(g.phase)) g.end = Date.now(); }
+export function lobby(g) { g.players = g.players.filter(p => !p.left && here(g, p)); g.players.forEach(p => { p.up = true; delete p.r; delete p.gone; delete p.left; }); g.ev = null; g.last = null; g.night = 0; go(g, 'lobby'); tune(g); }
 
 /* what one phone may see */
 export function viewFor(g, id) {
@@ -158,7 +163,7 @@ export function viewFor(g, id) {
   if (g.phase === 'day') { v.acc = g.acc; v.ready = up(g).filter(q => g.done[q.id]).length; v.need = Math.floor(up(g).filter(q => !q.bot && here(g, q)).length / 2) + 1; }
   if (g.phase === 'ask') v.ask = { q: ASK[g.ask.k][g.ask.odd.includes(id) ? 1 : 0] };
   if (g.phase === 'day') { v.starter = g.starter; if (!g.night && g.ask) { v.ask = { q: ASK[g.ask.k][0], pick: g.ask.pick }; if (g.ask.odd.includes(id)) v.ask.mine = ASK[g.ask.k][1]; } if (g.tip) { v.clue = 1; if (g.tip.id === id && p.up) v.tip = g.tip; } }
-  if (!p.up && !p.left && !g.used?.[id] && p.r) v.ghost = 1; if (g.phase === 'end') { v.score = g.score; v.nose = g.nose; }
+  if (!p.up && !p.left && spare(g, id) && p.r) v.ghost = 1; if (g.phase === 'vote' && g.final) v.final = g.final; if (g.phase === 'end') { v.score = g.score; v.nose = g.nose; }
   if (g.last) v.last = g.last; if (g.phase === 'end') v.log = g.log; if (g.done?.[id]) v.done = 1;
   if (p.r) { v.role = p.r; if (p.r === 'elder' && !g.shield) v.hit = 1; if (pack) v.free = g.free; if (p.r === 'shadow') v.mask = g.mask; if (g.phase === 'night') { if (pack && p.up) v.bite = g.act.bite; if (p.r === 'healer') v.heal = g.heal; if (p.r === 'witch') { v.life = g.life; v.poison = g.poison; } } if (p.r === 'seer' && p.up) { v.seen = g.seen; v.sure = g.sure; } if (g.phase === 'vote') v.vote = g.votes[id]; }
   return v;
