@@ -57,6 +57,9 @@ button:not(.txt,.tg,.on,.go,.hold){background:linear-gradient(#5a1f27,#431319);b
 #secret .pick{border-inline-start:3px solid var(--hot);padding-inline-start:10px}
 #secret{align-content:start}#secret .big{font-weight:800;font-size:21px;line-height:1.2}
 .asks{list-style:none;padding:0;gap:4px 10px;grid-template-columns:1fr 1fr;max-height:26vh;overflow-y:auto;font-size:15px}.asks li{display:flex;gap:6px;min-width:0}.asks b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.asks span{color:var(--hot)}
+h3{margin:0;font-size:16px;color:#ffc27a}details summary{min-height:44px;display:flex;align-items:center;font-weight:800;text-decoration:underline;cursor:pointer}details ul{margin-top:4px}
+body.tight #banner span:not(:has(.note)){visibility:hidden}
+h3+.votes{gap:4px;max-height:22vh}h3+.votes li{padding:4px 10px;font-size:15px}dialog h3+.votes{max-height:none}
 .first{border-inline-start:3px solid var(--hot);padding-inline-start:10px}
 .cast em{margin-inline-start:auto;font-style:normal;font-weight:800;min-width:26px;height:26px;border-radius:13px;display:grid;place-items:center;background:#ffc27a;color:var(--dark);font-size:15px;flex:none}
 .acts{display:grid;gap:8px;margin-top:4px}.acts button{justify-content:space-between;width:100%;font-weight:800}.acts button.yes{background:#ecd3b4!important;color:var(--dark)}.acts button.over{outline:3px solid var(--hot)}
