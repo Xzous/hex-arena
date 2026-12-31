@@ -6,13 +6,7 @@ A 3D werewolf party game. Everyone plays on their own phone around the same camp
 
 One person taps **Start a camp**. Friends scan the QR code or type the five-letter code. 4 to 16 seats, and bots can fill the empty ones. The phones need a little signal to talk to each other. With no signal, `one-phone.html` is a pass-the-phone version that works offline once it has been opened.
 
-Roles only show while you hold a button, and at night every phone shows the same screen. Votes list who voted for whom, and players who are out keep talking because they never see anyone's role. The Seer learns the answer in the morning, and only if they survive.
-
-**First game** in the lobby keeps it simple: the Seer, a Healer or a Hunter, and no morning clues.
-
-With 5 or more, each game opens with a question everyone answers by tapping a player; a few people secretly get a different one. Someone only leaves with votes from more than half of the living, with one quick final vote between the top names, and the first vote stays on screen. Each morning one player finds a small clue, and players who are out get one ghost vote and guess the wolf at night.
-
-The automatic setup is tuned for 6 players: one wolf (a coin flip makes it the Shadow wolf), the Seer, one to three more special roles drawn in secret, and villagers. A second wolf joins at 8. Every game opens by day, so nobody is hurt before the first talk, and the Seer starts out knowing one player who isn't a wolf.
+Roles only show while you hold a button, and at night every phone shows the same screen. Votes list who voted for whom. Players who are out can see every role, so they keep it to themselves.
 
 ## How it is built
 
