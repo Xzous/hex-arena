@@ -38,7 +38,7 @@ export function begin(g) {
   const n = g.players.length, o = g.opt; if (problem(n, o)) return;
   const on = o.auto ? ['seer', ...shuf(SPEC.filter(x => x !== 'seer')).slice(0, o.on.length - 1)] : o.on; // drawn in secret, so not even the host knows which roles are out
   let r = [...Array(o.wolves).fill('wolf'), ...on]; if (o.shadow) r[0] = 'shadow'; while (r.length < n) r.push('villager'); r = shuf(r);
-  g.players.forEach((p, i) => { p.r = r[i]; p.up = true; }); const free = SPEC.filter(x => !r.includes(x)); Object.assign(g, { free, mask: any(free) || 'villager', night: 0, log: [], heal: null, life: true, poison: true, shield: true, shot: false, seen: {}, win: null, ev: null, acc: {}, says: [] }); go(g, 'roles', 45);
+  g.players.forEach((p, i) => { p.r = r[i]; p.up = true; }); const free = SPEC.filter(x => !r.includes(x)); Object.assign(g, { free, mask: any(free) || 'villager', night: 0, log: [], heal: null, life: true, poison: true, shield: true, shot: false, seen: {}, win: null, ev: null, last: null, acc: {}, says: [] }); go(g, 'roles', 45);
 }
 function nightfall(g) { g.night++; g.act = { bite: {}, prot: null, life: false, tox: null, look: null }; g.acc = {}; go(g, 'night', 60); }
 function winner(g) { const a = up(g), w = a.filter(p => isW(p.r)).length; return !a.length ? 'none' : !w ? 'camp' : w * 2 >= a.length ? 'wolves' : null; }
@@ -61,9 +61,9 @@ function after(g, next) { // a dead hunter shoots first, then check for a winner
 function finish(g, w) { g.win = w; g.ev = { k: 'end', win: w, roles: Object.fromEntries(g.players.map(p => [p.id, p.r])) }; go(g, 'end'); }
 function shoot(g, id) { const h = P(g, g.ev.by), p = id && P(g, id); const ok = p && p.up; if (ok) { p.up = false; p.gone = shown(g, p); g.log.push(`${h.n}, the Hunter, shot ${p.n}.`); } g.ev = { k: 'shot', by: h.id, id: ok ? id : null, r: ok ? p.gone : null }; go(g, 'shot', ok ? 7 : 4); }
 function verdict(g) {
-  const v = g.votes, c = Object.values(v), t = top(c.filter(x => x !== '-')), skip = c.filter(x => x === '-').length, out = t.w.length === 1 && t.m > skip ? t.w[0] : null, p = out && P(g, out);
+  const miss = up(g).filter(p => !(p.id in g.votes)).map(p => p.id), v = g.votes, c = Object.values(v), t = top(c.filter(x => x !== '-')), skip = c.filter(x => x === '-').length, out = t.w.length === 1 && t.m > skip ? t.w[0] : null, p = out && P(g, out);
   if (p) { p.up = false; p.gone = p.r === 'jester' ? 'jester' : shown(g, p); g.log.push(`Day ${g.night}: the camp voted out ${p.n} (${ROLE[p.r][0]}).`); } else g.log.push(`Day ${g.night}: the camp sent nobody away.`);
-  g.ev = { k: 'verdict', votes: { ...v }, out: out || null, r: p ? p.gone : null }; go(g, 'verdict', p ? 11 : 6);
+  g.last = { day: g.night, votes: { ...v }, miss, out: out || null }; g.ev = { k: 'verdict', votes: { ...v }, miss, out: out || null, r: p ? p.gone : null }; go(g, 'verdict', p ? 17 : 12); // long enough to read who voted for whom
 }
 
 /* one player's move; returns true if anything changed */
@@ -102,7 +102,7 @@ function bots(g) { // bots play fair: they only use what their role knows
 export function tick(g) {
   if (g.phase === 'lobby' || g.phase === 'end') return false; let ch = bots(g); const t = Date.now(), late = g.end && t >= g.end, all = l => l.every(p => g.done[p.id]), old = t - g.start; const ph = g.ph;
   if (g.phase === 'roles' && (late || all(g.players) && old > 3000)) nightfall(g);
-  else if (g.phase === 'night' && (late || all(up(g)) && old > 6000 && t - (g.act.at || 0) > 5000)) dawn(g);
+  else if (g.phase === 'night' && (late || all(up(g)) && old > 6000 && t - (g.act.at || 0) > 9000)) dawn(g);
   else if (g.phase === 'dawn' && late) after(g, 'day');
   else if (g.phase === 'hunter' && late) shoot(g, null);
   else if (g.phase === 'shot' && late) after(g, g.next);
@@ -112,15 +112,15 @@ export function tick(g) {
   return ch || ph !== g.ph;
 }
 export function skip(g) { if (g.phase === 'day') { g.votes = {}; go(g, 'vote', 40); } else if (['roles', 'night', 'vote'].includes(g.phase)) g.end = Date.now(); }
-export function lobby(g) { g.players.forEach(p => { p.up = true; delete p.r; delete p.gone; }); g.ev = null; g.night = 0; go(g, 'lobby'); tune(g); }
+export function lobby(g) { g.players.forEach(p => { p.up = true; delete p.r; delete p.gone; }); g.ev = null; g.last = null; g.night = 0; go(g, 'lobby'); tune(g); }
 
 /* what one phone may see */
 export function viewFor(g, id) {
-  const p = P(g, id); if (!p) return { gone: 1 }; const all = g.phase === 'end' || g.phase !== 'lobby' && !p.up && g.phase !== 'hunter', pack = isW(p.r), t = Date.now();
+  const p = P(g, id); if (!p) return { gone: 1 }; const all = g.phase === 'end', pack = isW(p.r), t = Date.now();
   const v = { code: g.code, id, host: g.host === id, phase: g.phase, ph: g.ph, night: g.night, left: g.end ? Math.max(0, g.end - t) : 0, opt: { ...g.opt, on: g.host === id ? g.opt.on : [] }, ev: g.ev, says: g.says, count: g.done ? up(g).filter(q => g.done[q.id]).length : 0,
-    players: g.players.map(q => ({ id: q.id, n: q.n, ch: q.ch, col: q.col, up: q.up, bot: q.bot, on: q.bot || q.id === g.host || t - q.seen < 16000, r: q.id === id || all || pack && isW(q.r) ? q.r : q.gone || undefined })) };
+    players: g.players.map(q => ({ id: q.id, n: q.n, ch: q.ch, col: q.col, up: q.up, bot: q.bot, on: q.bot || q.id === g.host || t - q.seen < 16000, r: q.id === id || all || pack && isW(q.r) ? q.r : q.gone || undefined, pub: q.gone || undefined })) };
   if (g.phase === 'day') { v.acc = g.acc; v.ready = up(g).filter(q => g.done[q.id]).length; v.need = Math.floor(up(g).filter(q => !q.bot).length / 2) + 1; }
-  if (g.phase === 'end') v.log = g.log; if (g.done?.[id]) v.done = 1;
-  if (p.r) { v.role = p.r; if (pack) v.free = g.free; if (p.r === 'shadow') v.mask = g.mask; if (g.phase === 'night') { if (pack) v.bite = g.act.bite; if (p.r === 'seer') v.look = g.act.look; if (p.r === 'healer') v.heal = g.heal; if (p.r === 'witch') { v.life = g.life; v.poison = g.poison; } } if (p.r === 'seer') v.seen = g.seen; if (g.phase === 'vote') v.vote = g.votes[id]; }
+  if (g.last) v.last = g.last; if (g.phase === 'end') v.log = g.log; if (g.done?.[id]) v.done = 1;
+  if (p.r) { v.role = p.r; if (pack) v.free = g.free; if (p.r === 'shadow') v.mask = g.mask; if (g.phase === 'night') { if (pack && p.up) v.bite = g.act.bite; if (p.r === 'seer') v.look = g.act.look; if (p.r === 'healer') v.heal = g.heal; if (p.r === 'witch') { v.life = g.life; v.poison = g.poison; } } if (p.r === 'seer') v.seen = g.seen; if (g.phase === 'vote') v.vote = g.votes[id]; }
   return v;
 }

@@ -6,6 +6,8 @@ A 3D werewolf party game. Everyone plays on their own phone around the same camp
 
 One person taps **Start a camp**. Friends scan the QR code or type the five-letter code. 4 to 16 seats, and bots can fill the empty ones. The phones need a little signal to talk to each other. With no signal, `one-phone.html` is a pass-the-phone version that works offline once it has been opened.
 
+Roles only show while you hold a button, votes list who voted for whom, and players who are out keep talking because they never see anyone's role.
+
 ## How it is built
 
 - `scene.js`: the 3D camp, characters, camera and short films (three.js)
