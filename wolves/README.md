@@ -17,6 +17,6 @@ Roles only show while you hold a button, votes list who voted for whom, and play
 
 ## Credits
 
-- Characters and props: [KayKit](https://kaylousberg.com) Adventurers and Halloween Bits by Kay Lousberg, CC0. Textures resized.
-- Wolf: Fox from the Khronos glTF Sample Assets. Model by PixelMannen (CC0), rigging and animation by tomkranis ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Recolored to look like a wolf.
+- Heroes and werewolf: concept art and 3D models generated with Higgsfield AI, fitted to the KayKit skeleton in Blender
+- Animations and props: [KayKit](https://kaylousberg.com) Adventurers and Halloween Bits by Kay Lousberg, CC0. Textures resized.
 - [three.js](https://threejs.org), MIT (`three.LICENSE.txt`). QR codes by qrcode-generator, Kazuhiko Arase, MIT.

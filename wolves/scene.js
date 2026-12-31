@@ -3,7 +3,7 @@ import * as T from './three.js';
 const { Vector3: V3, MathUtils: M } = T;
 const TAU = Math.PI * 2, rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const wait = s => new Promise(r => setTimeout(r, s * 1000));
-export const CHARS = ['rogue', 'mage', 'knight', 'barbarian', 'rogue_hooded'];
+export const CHARS = ['wanderer', 'mage', 'knight', 'barbarian', 'scout'];
 const calmMotion = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* sky, fog and light for each time of day */
@@ -24,7 +24,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
   const U = { t: { value: 0 } };
 
   /* ---------- load ---------- */
-  const files = [...CHARS, 'anims', 'wolf', 'props'], L = new T.GLTFLoader(), G = {};
+  const files = [...CHARS, 'werewolf', 'anims', 'props', 'gear'], L = new T.GLTFLoader(), G = {};
   let done = 0;
   await Promise.all(files.map(async f => { G[f] = await L.loadAsync(`m/${f}.glb`); progress(++done / files.length); }));
   const CLIP = Object.fromEntries(G.anims.animations.map(a => [a.name, a]));
@@ -52,18 +52,26 @@ export async function createScene(canvas, labels, progress = () => { }) {
   const front = new T.DirectionalLight('#ffd9b8', .5); scene.add(front, front.target);
   fire.position.set(0, 1.5, 0); scene.add(hemi, sun, fire);
 
+  /* ---------- hand-painted look: soft brush strokes over plain colors ---------- */
+  const NOISE = 'float pH(vec3 q){return fract(sin(dot(q,vec3(12.9,78.2,37.7)))*43758.5);}float pN(vec3 q){vec3 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(mix(pH(i),pH(i+vec3(1,0,0)),f.x),mix(pH(i+vec3(0,1,0)),pH(i+vec3(1,1,0)),f.x),f.y),mix(mix(pH(i+vec3(0,0,1)),pH(i+vec3(1,0,1)),f.x),mix(pH(i+vec3(0,1,1)),pH(i+vec3(1,1,1)),f.x),f.y),f.z);}';
+  const painted = (m, code, key) => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPt=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPt;' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\n' + code); }; m.customProgramCacheKey = () => key; return m; };
+  const STROKES = 'float pa=pN(vPt*vec3(5.,1.6,5.)),pb=pN(vPt*vec3(17.,5.,17.)+9.);diffuseColor.rgb*=.68+.42*pa+.26*pb;diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.16,1.02,.82),smoothstep(.5,.8,pa));';
+  const GROUND = `float ga=pN(vPt*.55),gb=pN(vPt*2.1+5.),gc=pN(vPt*vec3(9.,1.,4.)+2.),gd=pN(vPt*22.);diffuseColor.rgb*=.62+.4*ga+.3*gb+.18*gc;
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.7,1.1,.75)+vec3(0.,.012,0.),smoothstep(.52,.68,gb)*smoothstep(4.,7.,length(vPt.xz)));float leaf=smoothstep(.83,.88,gd)*smoothstep(.45,.6,ga);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.3,.1,.03),vec3(.34,.2,.05),gc),leaf*.75);
+    float pr=length(vPt.xz);diffuseColor.rgb*=mix(.32,1.,smoothstep(.7,1.9,pr));`;
+
   /* ---------- ground ---------- */
   const bump = (x, z) => { const r = Math.hypot(x, z); return r < 8 ? 0 : (Math.sin(x * .31) * Math.cos(z * .27) * .55 + Math.sin(x * .11 + z * .17) * .8) * M.smoothstep(r, 8, 20) + M.smoothstep(r, 24, 44) * 3.2; };
   { const g = new T.CircleGeometry(56, 72, 0, TAU), rings = new T.RingGeometry(0, 56, 80, 40); g.dispose(); rings.rotateX(-Math.PI / 2); const p = rings.attributes.position, c = new Float32Array(p.count * 3), k = new T.Color(), grass = new T.Color('#3f5a34'), dirt = new T.Color('#7a5a3e'), dark = new T.Color('#2d4430');
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z) + Math.sin(Math.atan2(z, x) * 5) * .5; p.setY(i, bump(x, z)); k.copy(dirt).lerp(grass, M.smoothstep(r, 4.6, 7)).lerp(dark, M.smoothstep(r, 9, 24)); const n = .9 + Math.random() * .2; c.set([k.r * n, k.g * n, k.b * n], i * 3); }
-    rings.setAttribute('color', new T.BufferAttribute(c, 3)); rings.computeVertexNormals(); const m = new T.Mesh(rings, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); m.receiveShadow = true; scene.add(m); }
-  const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .9, flatShading: true, ...o });
+    rings.setAttribute('color', new T.BufferAttribute(c, 3)); rings.computeVertexNormals(); const m = new T.Mesh(rings, painted(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), GROUND, 'ground')); m.receiveShadow = true; scene.add(m); }
+  const std = (color, o = {}) => painted(new T.MeshStandardMaterial({ color, roughness: .9, flatShading: true, ...o }), STROKES, 'strokes');
   const inst = (geo, mat, list, shadow) => { const m = new T.InstancedMesh(geo, mat, list.length), o = new T.Object3D(); list.forEach((e, i) => { o.position.set(e.x, e.y ?? bump(e.x, e.z), e.z); o.rotation.set(e.rx || 0, e.r || 0, e.rz || 0); o.scale.setScalar(e.s || 1); if (e.sy) o.scale.y = e.sy; o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = !!shadow; m.receiveShadow = !!shadow; m.frustumCulled = false; scene.add(m); return m; };
   const prop = n => { let m; G.props.scene.traverse(o => { if (o.name === n) m = o; }); return m; };
   const geoOf = n => { const o = prop(n), g = []; o.updateWorldMatrix(true, true); o.traverse(x => { if (x.isMesh) g.push(x.geometry.clone().applyMatrix4(x.matrixWorld)); }); const r = g.length > 1 ? T.mergeGeometries(g) : g[0]; let mat; o.traverse(x => { if (x.isMesh) mat = x.material; }); return [r, mat]; };
   { // pines: the pack's trees are autumn orange, so shift them to deep green
     const sizes = ['large', 'medium', 'small'].map(s => geoOf('tree_pine_orange_' + s)), mat = sizes[0][1].clone();
-    mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif(diffuseColor.r>diffuseColor.b*2.2&&diffuseColor.r>.3){float l=dot(diffuseColor.rgb,vec3(.4,.5,.1));diffuseColor.rgb=mix(vec3(.025,.1,.085),vec3(.12,.33,.2),l*1.5);}'); };
+    mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif(diffuseColor.r>diffuseColor.b*2.2&&diffuseColor.r>.04){float l=dot(diffuseColor.rgb,vec3(.4,.5,.1));diffuseColor.rgb=mix(vec3(.025,.1,.085),vec3(.12,.33,.2),l*1.5);}'); };
     const spots = [[], [], []]; for (let i = 0; i < 900 && spots.flat().length < 190; i++) { const a = rnd(TAU), r = 15.5 + Math.pow(Math.random(), .8) * 24, x = Math.cos(a) * r, z = Math.sin(a) * r; if (Math.abs(M.euclideanModulo(Math.atan2(z, x) - Math.atan2(MOON.z, MOON.x) + Math.PI, TAU) - Math.PI) < .2 && r < 30) continue; if (spots.flat().some(s => Math.hypot(s.x - x, s.z - z) < 1.7)) continue; spots[rnd(3) | 0].push({ x, z, r: rnd(TAU), s: rnd(1.25, 2.1) }); }
     spots.forEach((l, i) => inst(sizes[i][0], mat, l, true));
     const [dg, dm] = geoOf('tree_dead_medium'); inst(dg, dm, [[14.5, 4, 1.6], [-14.6, -6, 1.8], [9, -13.5, 1.5]].map(([x, z, s]) => ({ x, z, s, r: rnd(TAU) })), true);
@@ -86,33 +94,28 @@ export async function createScene(canvas, labels, progress = () => { }) {
     void main(){vec2 p=vec2(u.x-.5,u.y);float a=n(vec2(p.x*5.,p.y*3.5-t*2.6))*.6+n(vec2(p.x*11.,p.y*7.-t*4.2))*.4;p.x+=(a-.5)*.3*p.y;float w=.3*(1.-pow(p.y,.8))*smoothstep(-.02,.16,p.y);float f=smoothstep(w,w*.15,abs(p.x))*smoothstep(1.,.3,p.y+a*.42);
     vec3 c=mix(vec3(1.,.16,.03),vec3(1.,.62,.12),smoothstep(.2,.75,f));c=mix(c,vec3(1.,.93,.6),smoothstep(.72,1.,f*(1.-p.y*.6)));gl_FragColor=vec4(c*1.5,f*k);\n#include <colorspace_fragment>\n}` }));
   flames.position.y = 1.55; scene.add(flames);
-  const fireGlow = glow('#ff7a2c', 6.5, .5); fireGlow.position.y = 1; scene.add(fireGlow);
+  const fireGlow = glow('#ff7a2c', 6.5, .5); fireGlow.position.y = 1; fireGlow.material.depthTest = false; scene.add(fireGlow);
   const drift = (n, color, size, fn) => { const s = new Float32Array(n).map(() => Math.random()), g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('s', new T.BufferAttribute(s, 1)); const m = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: U.t, c: { value: new T.Color(color) }, k: { value: 1 }, z: { value: size } }, vertexShader: `attribute float s;uniform float t,z;varying float o;void main(){vec3 p;${fn}vec4 v=modelViewMatrix*vec4(p,1.);gl_PointSize=z*(300./-v.z);gl_Position=projectionMatrix*v;}`, fragmentShader: 'uniform vec3 c;uniform float k;varying float o;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(c,smoothstep(.5,.05,d)*o*k);}' })); m.frustumCulled = false; scene.add(m); return m; };
   drift(46, '#ff9a3d', .11, 'float l=fract(t*(.16+s*.2)+s*17.);p=vec3(sin(s*50.+t*1.3)*(.25+l*1.1),.5+l*6.,cos(s*91.+t)*(.25+l*1.1));o=(1.-l)*.95;');
   const flies = drift(60, '#d6ff8a', .13, 'float a=s*63.+sin(t*.13+s*20.)*.4,r=6.5+fract(s*31.)*9.;p=vec3(cos(a)*r,.5+fract(s*77.)*2.2+sin(t*.7+s*40.)*.35,sin(a)*r);o=pow(max(0.,sin(t*1.5+s*90.)),3.);');
   const mist = []; for (let i = 0; i < 9; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: dot, color: '#8ea2d8', transparent: true, opacity: .1, depthWrite: false })); s.scale.set(13, 3, 1); s.userData = { a: i / 9 * TAU, r: rnd(9, 15) }; scene.add(s); mist.push(s); }
 
   /* ---------- people ---------- */
-  const skinShader = u => s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uH,uW;').replace('#include <map_fragment>', `#include <map_fragment>
-    {vec3 c=diffuseColor.rgb;float x=max(c.r,max(c.g,c.b)),n=min(c.r,min(c.g,c.b)),sa=(x-n)/(x+1e-4),hh=(c.g-c.b)/(x-n+1e-4);
-    bool skin=c.r>=x-1e-4&&c.b<=n+1e-4&&hh>.18&&hh<.72&&sa>.25&&sa<.82&&x>.4;
-    if(!skin){float a=uH*6.2832,k=cos(a),q=sin(a);vec3 w=vec3(.57735);c=c*k+cross(w,c)*q+w*dot(w,c)*(1.-k);}
-    float l=dot(c,vec3(.3,.6,.1));c=mix(c,vec3(.17,.15,.16)*(.35+l*1.6),uW);diffuseColor.rgb=max(c,0.);}`); };
-  const BASE = {}, HELD = {};
-  for (const n of CHARS) {
-    const s = G[n].scene, parts = [], extra = []; s.updateMatrixWorld(true);
-    s.traverse(o => { if (!o.isMesh) return; if (o.isSkinnedMesh) parts.push(o); else extra.push(o); });
-    for (const o of extra) { let r = o; while (r.parent && !r.parent.isBone) r = r.parent; if (/handslot/.test(r.parent.name)) { HELD[r.name.replace(/[^\w]/g, '')] = { o: r.clone(), slot: r.parent.name }; r.removeFromParent(); } else if (/Hat|Helmet/.test(r.name)) { r.userData.hat = 1; HELD[r.name] = { o: r.clone(), slot: r.parent.name }; } }
-    const isHead = o => { for (let p = o; p; p = p.parent) if (/_Head/.test(p.name)) return true; }, first = parts[0];
-    for (const h of [0, 1]) { const l = parts.filter(o => !!isHead(o) == !!h), g = T.mergeGeometries(l.map(o => o.geometry)), m = new T.SkinnedMesh(g, first.material); m.name = h ? 'HEAD' : 'BODY'; first.parent.add(m); m.bind(l[0].skeleton, l[0].bindMatrix); }
-    parts.forEach(o => o.removeFromParent()); BASE[n] = s;
-  }
-  // a wolf's head for the people who turn into one
-  const wolfHead = (() => { const g = new T.Group(), fur = std('#57504f'), dk = std('#2b2629'), li = std('#8c8078'), add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.set(sx, sy, sz); o.castShadow = true; g.add(o); return o; };
-    add(new T.IcosahedronGeometry(.5, 1), fur, 0, .42, 0, 0, 0, 0, 1.06, .95, 1); add(new T.IcosahedronGeometry(.5, 0), dk, 0, .22, -.12, .4, 0, 0, 1.3, .8, 1.15);
-    add(new T.CylinderGeometry(.13, .28, .52, 7), fur, 0, .36, .6, Math.PI / 2, 0, 0, 1, 1, .8); add(new T.CylinderGeometry(.09, .2, .44, 6), li, 0, .2, .55, Math.PI / 2 + .12, 0, 0, 1, 1, .5); add(new T.IcosahedronGeometry(.09, 0), dk, 0, .42, .87);
-    for (const s of [-1, 1]) { add(new T.ConeGeometry(.2, .56, 4), fur, s * .3, .98, -.06, -.12, s * .3, -s * .22, 1, 1, .55); add(new T.ConeGeometry(.11, .36, 4), li, s * .3, .93, .02, -.12, s * .3, -s * .22, 1, 1, .4); add(new T.ConeGeometry(.17, .5, 4), li, s * .4, .12, .12, .2, 0, s * 2.75, 1, 1, .6); const e = add(new T.IcosahedronGeometry(.075, 0), new T.MeshBasicMaterial({ color: '#ffb02e' }), s * .2, .53, .42, 0, 0, -s * .5, 1.5, .8, .6); e.castShadow = false; const gl = glow('#ff6a1e', .55, .85); gl.position.copy(e.position).z += .08; g.add(gl); for (const z of [.62, .76]) add(new T.ConeGeometry(.028, .12, 4), new T.MeshBasicMaterial({ color: '#fff3dc' }), s * .1, .27, z, Math.PI); }
-    return g; })();
+  // each hero has one main cloth color, and only that color changes to the player's own; uW darkens the Shadow wolf
+  const HUE = [8, 35, 78, 137, 180, 226, 271, 324], CLOTH = { wanderer: [180, 40, .3, 1.3], mage: [278, 52, .3, 2.6], knight: [222, 45, .3, 1.5], barbarian: [14, 9, .8, 1.1], scout: [92, 62, .3, 2.1] };
+  const skinShader = u => s => { Object.assign(s.uniforms, u); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT,uW;uniform vec4 uK;').replace('#include <map_fragment>', `#include <map_fragment>
+    {vec3 c=diffuseColor.rgb;float x=max(c.r,max(c.g,c.b)),n=min(c.r,min(c.g,c.b)),d=x-n+1e-5,h=x==c.r?mod((c.g-c.b)/d,6.):x==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.;
+    float o=abs(mod(h*60.-uK.x+540.,360.)-180.),k=uT<0.?0.:(1.-smoothstep(uK.y*.7,uK.y,o))*smoothstep(uK.z-.08,uK.z+.08,d/(x+1e-4));
+    float a=radians(uT-uK.x),e=cos(a),q=sin(a),l=dot(c,vec3(.25,.65,.1));vec3 w=vec3(.57735),z=max(c*e+cross(w,c)*q+w*dot(w,c)*(1.-e),0.);z*=mix(1.,l/(dot(z,vec3(.25,.65,.1))+1e-4),.6);c=mix(c,z*uK.w,k);
+    c=mix(c,vec3(.13,.1,.2)*(.3+l*2.4),uW);diffuseColor.rgb=c;}`).replace('#include <opaque_fragment>', `outgoingLight+=(diffuseColor.rgb*.5+.02)*pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.6);\n#include <opaque_fragment>`); };
+  const BASE = Object.fromEntries([...CHARS, 'werewolf'].map(n => [n, G[n].scene])), HELD = {};
+  const SLOT = { Mage_Hat: ['head', .43, .27], Barbarian_Hat: ['head', .43, -.01], Spellbook_open: ['handslotl', .62], Round_Shield: ['handslotl', .8], '2H_Crossbow': ['handslotr', .72], '1H_Wand': ['handslotr', .8], Mug: ['handslotr', .55] };
+  G.gear.scene.traverse(o => { const k = SLOT[o.name]; if (k) HELD[o.name] = { o: (() => { const c = o.clone(); c.position.multiplyScalar(k[1]); if (k[2] !== undefined) c.position.y = k[2]; c.scale.multiplyScalar(k[1]); return c; })(), slot: k[0] }; });
+  // the clips were made for a much smaller body: keep the turns of every joint, and rescale only how the hips travel
+  const CL = {}, OLD = .4057, RELAX = /^(Idle|Sit_|Walking|Unarmed_Idle|Lie)/;
+  const clipFor = (who, n) => CL[who + n] ||= (() => { const c = CLIP[n].clone(), b = {}; BASE[who].traverse(o => b[o.name] = o); const r = b.hips.position, k = r.y / OLD, Q = new T.Quaternion(), A = new T.Quaternion(), sit = n.startsWith('Sit_'), lie = n.startsWith('Lie');
+    c.tracks = c.tracks.filter(t => { const i = t.name.lastIndexOf('.'), o = t.name.slice(0, i), p = t.name.slice(i + 1); if (!b[o]) return false; if (p === 'quaternion') { if (/^upperarm/.test(o) && RELAX.test(n)) { A.setFromAxisAngle(new V3(0, 0, 1), o.endsWith('l') ? -.32 : .32); t.values = t.values.slice(); for (let j = 0; j < t.values.length; j += 4) Q.fromArray(t.values, j).premultiply(A).toArray(t.values, j); } return true; }
+      if (p !== 'position' || o !== 'hips') return false; const v = t.values = t.values.slice(); for (let j = 0; j < v.length; j += 3) { v[j] = r.x + v[j] * k; v[j + 1] = sit ? .74 + (v[j + 1] - .48) * k : lie ? .24 : n === 'Death_A' ? .22 + Math.max(0, v[j + 1] - .14) * k * 1.12 : v[j + 1] * k; v[j + 2] = sit ? -.12 : r.z + v[j + 2] * k * (lie ? .3 : .8); } return true; }); return c; })();
   const jest = (() => { const g = new T.Group(); ['#b5304a', '#2f7f79', '#e0a03c'].forEach((c, i) => { const a = (i - 1) * 1.05, m = new T.Mesh(new T.ConeGeometry(.3, .9, 7), std(c)); m.position.set(Math.sin(a) * .42, .82 + Math.cos(a) * .22, 0); m.rotation.z = -a * 1.15; const b = new T.Mesh(new T.IcosahedronGeometry(.1, 1), std('#ffd36a', { metalness: .4, roughness: .3 })); b.position.set(Math.sin(a) * .95, .85 + Math.cos(a) * .55, 0); g.add(m, b); }); return g; })();
   const OUTFIT = { seer: ['Mage_Hat', 'Spellbook_open'], witch: ['Mage_Hat', '1H_Wand'], healer: ['Round_Shield'], hunter: ['2H_Crossbow'], elder: ['Barbarian_Hat', 'Mug'], jester: [], villager: ['Mug'] };
   const POSE = { seer: 'Spellcasting', witch: 'Spellcast_Raise', healer: 'Block', hunter: '2H_Ranged_Aiming', elder: 'Idle', jester: 'Cheer', villager: 'Idle', wolf: 'Unarmed_Idle', shadow: 'Unarmed_Idle' };
@@ -128,17 +131,19 @@ export async function createScene(canvas, labels, progress = () => { }) {
       this.stone = prop('gravestone').clone(); this.stone.visible = false; this.stone.scale.setScalar(1.2); scene.add(this.stone);
     }
     build(d) {
-      if (this.m) { this.g.remove(this.m); hit.splice(hit.indexOf(this.box), 1); }
-      this.key = d.ch + '/' + d.col; this.hue.value = d.col / 8; const m = this.m = T.cloneRig(BASE[CHARS[d.ch]]); this.mats = [];
-      m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; const k = o.material.clone(), head = o.name === 'HEAD'; k.roughness = .85; k.metalness = 0; k.onBeforeCompile = skinShader({ uH: head ? { value: 0 } : this.hue, uW: this.wolfK }); k.customProgramCacheKey = () => 'skin'; o.material = k; this.mats.push(k); if (head) this.head = o; } if (o.name === 'head') this.bone = o; if (o.userData.hat) this.hat = o; });
-      this.slot = n => { let r; m.traverse(o => { if (o.name === n || o.name === n.replace('.', '')) r = o; }); return r; };
-      this.mix = new T.AnimationMixer(m); this.cur = null; this.worn = []; this.box = new T.Mesh(new T.CylinderGeometry(.75, .75, 2.4, 6), new T.MeshBasicMaterial({ visible: false })); this.box.position.y = 1.2; this.box.userData.id = this.id; m.add(this.box); hit.push(this.box); this.g.add(m); this.role = null; this.wolf = false; const p = this.pose; this.pose = ''; if (p) this.play(p);
+      this.key = d.ch + '/' + d.col; this.who = CHARS[d.ch]; this.hue.value = HUE[d.col]; this.worn = []; this.role = null; this.wolf = false; this.body(this.who);
+      if (!this.box) { this.box = new T.Mesh(new T.CylinderGeometry(.75, .75, 2.4, 6), new T.MeshBasicMaterial({ visible: false })); this.box.position.y = 1.2; this.box.userData.id = this.id; this.g.add(this.box); hit.push(this.box); }
     }
-    play(n, once = false, fade = .3, speed = 1) { if (!once && this.pose === n) return; this.pose = once ? '' : n; const a = this.mix.clipAction(CLIP[n]); a.reset(); a.setLoop(once ? T.LoopOnce : T.LoopRepeat); a.clampWhenFinished = true; a.timeScale = speed; if (!once) a.time = Math.random() * CLIP[n].duration; a.fadeIn(fade).play(); if (this.cur && this.cur !== a) this.cur.fadeOut(fade); this.cur = a; return CLIP[n].duration / speed; }
-    dress(role) { if (this.role === role || this.isGhost) return; this.role = role; this.worn.forEach(o => o.removeFromParent()); this.worn = []; const w = role === 'wolf' || role === 'shadow'; this.wolf = w; this.head.visible = !w; this.wolfK.value = w ? (role === 'shadow' ? .97 : .85) : 0;
-      const names = OUTFIT[role] || [], hatty = w || role === 'jester' || names.some(n => /Hat/.test(n)); if (this.hat) this.hat.visible = !hatty;
+    body(who) { // put on a whole body: the hero, or the werewolf
+      if (this.m) { this.mix.stopAllAction(); this.g.remove(this.m); this.mats.forEach(k => k.dispose()); } const m = this.m = T.cloneRig(BASE[who]), wolf = who === 'werewolf'; this.shape = who; this.mats = [];
+      m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; const k = o.material.clone(); k.roughness = .8; k.metalness = 0; k.onBeforeCompile = skinShader({ uT: wolf ? { value: -1 } : this.hue, uK: { value: new T.Vector4(...(CLOTH[who] || [0, 1, 1, 1])) }, uW: this.wolfK }); k.customProgramCacheKey = () => 'hero'; o.material = k; this.mats.push(k); } if (o.name === 'head') this.bone = o; });
+      this.slot = n => m.getObjectByName(n); this.mix = new T.AnimationMixer(m); this.cur = null; this.g.add(m); const p = this.pose; this.pose = ''; if (p) this.play(p);
+    }
+    play(n, once = false, fade = .3, speed = 1) { if (!once && this.pose === n) return; this.pose = once ? '' : n; const c = clipFor(this.shape, n), a = this.mix.clipAction(c); a.reset(); a.setLoop(once ? T.LoopOnce : T.LoopRepeat); a.clampWhenFinished = true; a.timeScale = speed; if (!once) a.time = Math.random() * c.duration; if (this.cur) a.fadeIn(fade); a.play(); if (this.cur && this.cur !== a) this.cur.fadeOut(fade); this.cur = a; return c.duration / speed; }
+    dress(role) { if (this.role === role || this.isGhost) return; this.role = role; this.worn.forEach(o => o.removeFromParent()); this.worn = []; const w = role === 'wolf' || role === 'shadow', shape = w ? 'werewolf' : this.who; this.wolf = w; this.wolfK.value = role === 'shadow' ? .8 : 0; if (this.shape !== shape) this.body(shape);
+      const names = w ? [] : (OUTFIT[role] || []);
       const put = (o, slot) => { const s = this.slot(slot); if (s) { s.add(o); this.worn.push(o); } };
-      if (w) put(wolfHead.clone(), 'head'); if (role === 'jester') put(jest.clone(), 'head');
+      if (role === 'jester') { const j = jest.clone(); j.scale.setScalar(.42); j.position.y = .03; put(j, 'head'); }
       for (const n of names) { const h = HELD[n]; if (h) { const o = h.o.clone(); o.visible = true; o.traverse(x => x.castShadow = true); put(o, h.slot); } } }
     ghost(on) { this.mats.forEach(m => { m.transparent = on; m.opacity = on ? .3 : 1; m.depthWrite = !on; m.emissive.set(on ? '#5a86c8' : '#000'); m.needsUpdate = true; }); this.m.traverse(o => { if (o.isMesh && o !== this.box) o.castShadow = !on; }); this.isGhost = on; }
     face(p) { this.yawT = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); }
@@ -160,7 +165,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
   function setDead(p, on, now) { if (p.dead === on) return; p.dead = on; p.stone.visible = on; p.logG.visible = !on; p.el.classList.toggle('dead', on); settle(p); if (on) p.dress(null); p.ghost(on); if (on) { p.pos.copy(p.seat).multiplyScalar(1.02); p.play('Idle'); } }
 
   /* ---------- wolves in the woods ---------- */
-  const wolves = [0, 1, 2].map(i => { const g = new T.Group(), m = T.cloneRig(G.wolf.scene); m.scale.setScalar(.0165); let head; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.roughness = 1; } if (/Head/.test(o.name)) head = o; }); g.add(m); scene.add(g); for (const s of [-1, 1]) { const e = glow('#ffb02e', 11, 1); e.position.set(0, 0, 0); e.userData.s = s; g.add(e); g['e' + s] = e; e.scale.setScalar(.2); } const mix = new T.AnimationMixer(m), act = {}; G.wolf.animations.forEach(a => act[a.name] = mix.clipAction(a)); const w = { g, m, head, mix, act, a: i * 2.1, r: 8.7 + i * .9, mode: 'prowl' }; w.play = n => { if (w.n === n) return; w.n = n; for (const k in act) k === n ? act[k].reset().fadeIn(.2).play() : act[k].fadeOut(.2); }; w.play('Walk'); return w; });
+  const wolves = [0, 1, 2].map(i => { const g = new T.Group(), m = T.cloneRig(BASE.werewolf), wk = { value: i ? .55 : 0 }; m.scale.setScalar(1.08); let head; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); o.material.onBeforeCompile = skinShader({ uT: { value: -1 }, uK: { value: new T.Vector4(0, 1, 1, 1) }, uW: wk }); o.material.customProgramCacheKey = () => 'hero'; } if (o.name === 'head') head = o; }); g.add(m); scene.add(g); for (const s of [-1, 1]) { const e = glow('#ffb02e', .2, 1); g.add(e); g['e' + s] = e; } const mix = new T.AnimationMixer(m), act = { Walk: mix.clipAction(clipFor('werewolf', 'Walking_A')), Run: mix.clipAction(clipFor('werewolf', 'Running_A')) }; const w = { g, m, head, mix, act, a: i * 2.1, r: 8.7 + i * .9, mode: 'prowl' }; w.play = n => { if (w.n === n) return; w.n = n; for (const k in act) k === n ? act[k].reset().fadeIn(.2).play() : act[k].fadeOut(.2); }; w.play('Walk'); return w; });
   function wolfTo(w, to, speed) { w.mode = 'run'; w.to = to.clone(); w.sp = speed; w.play(speed > 3 ? 'Run' : 'Walk'); return new Promise(r => w.done = r); }
 
   /* ---------- effects ---------- */
@@ -209,7 +214,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
       p.ring.material.opacity += ((p.sel ? .95 : p.hint ? .35 : 0) - p.ring.material.opacity) * k * 4; p.ring.scale.setScalar(1 + Math.sin(t * 5) * .05); if (p.sel) p.ring.material.color.set(p.sel === true ? '#ffb02e' : p.sel); else p.ring.material.color.set('#f8e3c4');
     }
     // wolves
-    for (const v of wolves) { const dark = now.star > .25; if (v.mode === 'prowl') { v.a += dt * .11; const r = v.r + Math.sin(v.a * 3) * .7; tmp.set(Math.cos(v.a) * r, 0, Math.sin(v.a) * r); q.set(Math.cos(v.a + .05) * r, 0, Math.sin(v.a + .05) * r); v.g.position.copy(tmp); v.g.lookAt(q); v.g.visible = dark && v.on !== false; } else if (v.to) { v.g.visible = true; tmp.copy(v.to).sub(v.g.position); tmp.y = 0; const d = tmp.length(), s = v.sp * dt; if (d <= s) { v.to = null; const r = v.done; v.done = null; r?.(); } else { v.g.position.addScaledVector(tmp, s / d); q.copy(v.g.position).add(tmp); q.y = v.g.position.y; v.g.lookAt(q); } } if (!v.g.visible) continue; v.g.position.y = bump(v.g.position.x, v.g.position.z); v.mix.update(dt * (v.n === 'Run' ? 1.25 : 1)); v.head.getWorldPosition(tmp); v.g.worldToLocal(tmp); for (const s of [-1, 1]) { const e = v.g['e' + s]; e.position.set(tmp.x + s * .11, tmp.y + .17, tmp.z + .2); e.visible = dark; } }
+    for (const v of wolves) { const dark = now.star > .25; if (v.mode === 'prowl') { v.a += dt * .11; const r = v.r + Math.sin(v.a * 3) * .7; tmp.set(Math.cos(v.a) * r, 0, Math.sin(v.a) * r); q.set(Math.cos(v.a + .05) * r, 0, Math.sin(v.a + .05) * r); v.g.position.copy(tmp); v.g.lookAt(q); v.g.visible = dark && v.on !== false; } else if (v.to) { v.g.visible = true; tmp.copy(v.to).sub(v.g.position); tmp.y = 0; const d = tmp.length(), s = v.sp * dt; if (d <= s) { v.to = null; const r = v.done; v.done = null; r?.(); } else { v.g.position.addScaledVector(tmp, s / d); q.copy(v.g.position).add(tmp); q.y = v.g.position.y; v.g.lookAt(q); } } if (v.g.position.distanceToSquared(cam.position) < 20) v.g.visible = false; if (!v.g.visible) continue; v.g.position.y = bump(v.g.position.x, v.g.position.z); v.mix.update(dt * (v.n === 'Run' ? 1.25 : 1)); v.head.getWorldPosition(tmp); v.g.worldToLocal(tmp); for (const s of [-1, 1]) { const e = v.g['e' + s]; e.position.set(tmp.x + s * .075, tmp.y + .2, tmp.z + .26); e.visible = dark; } }
     for (let i = bursts.length; i--;) { const b = bursts[i], a = b.m.geometry.attributes.position; b.t += dt; b.v.forEach((v, j) => { a.array[j * 3] += v[0] * dt; a.array[j * 3 + 1] += v[1] * dt; a.array[j * 3 + 2] += v[2] * dt; v[1] -= 1.6 * dt; v[0] *= 1 - dt * 1.6; v[2] *= 1 - dt * 1.6; }); a.needsUpdate = true; b.m.material.opacity = Math.max(0, 1 - b.t / 1.5); if (b.t > 1.5) { scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); bursts.splice(i, 1); } }
     if (dome.visible) { dome.material.opacity = Math.max(0, dome.material.opacity - dt * .14); if (dome.material.opacity < .01) dome.visible = false; }
     // camera
@@ -221,7 +226,7 @@ export async function createScene(canvas, labels, progress = () => { }) {
     for (const p of people.values()) p.g.visible = !(W.dist < 7 && W.t.distanceToSquared(p.pos) > 4 && Math.hypot(p.pos.x - cam.position.x, p.pos.z - cam.position.z) < 2.5);
     for (const n of tents) n.visible = n.position.distanceTo(cam.position) > 6.4 && !(cam.position.length() > 8.5 && n.position.angleTo(tmp.copy(cam.position).setY(0)) < .5);
     R.render(scene, cam);
-    for (const p of people.values()) { if (p.bone) p.bone.getWorldPosition(tmp); else tmp.copy(p.pos); tmp.y += p.pose === 'Lie_Idle' ? .7 : 1.05; const dz = tmp.distanceTo(cam.position); tmp.project(cam); const off = tmp.z > 1 || Math.abs(tmp.x) > 1.15 || dz < 1.6; p.el.style.display = off ? 'none' : ''; if (!off) p.el.style.transform = `translate(-50%,-100%) translate(${((tmp.x + 1) / 2 * w).toFixed(1)}px,${((1 - tmp.y) / 2 * h).toFixed(1)}px) scale(${M.clamp(9.5 / dz, .72, 1.15).toFixed(2)})`; p.el.style.zIndex = 100 - dz | 0; }
+    for (const p of people.values()) { if (p.bone) p.bone.getWorldPosition(tmp); else tmp.copy(p.pos); tmp.y += p.pose === 'Lie_Idle' ? .5 : p.wolf ? .82 : .62; const dz = tmp.distanceTo(cam.position); tmp.project(cam); const off = tmp.z > 1 || Math.abs(tmp.x) > 1.15 || dz < 1.6; p.el.style.display = off ? 'none' : ''; if (!off) p.el.style.transform = `translate(-50%,-100%) translate(${((tmp.x + 1) / 2 * w).toFixed(1)}px,${((1 - tmp.y) / 2 * h).toFixed(1)}px) scale(${M.clamp(9.5 / dz, .72, 1.15).toFixed(2)})`; p.el.style.zIndex = 100 - dz | 0; }
   }
   mood('night'); Object.assign(now, mk(MOOD.night)); V.title(); C.yaw = W.yaw; C.pitch = W.pitch; C.dist = W.dist; C.t.copy(W.t); size(); requestAnimationFrame(frame);
 
